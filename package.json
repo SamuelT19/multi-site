@@ -1,24 +1,29 @@
 {
-  "name": "multi-site",
-  "version": "0.1.0",
+  "name": "news-monorepo",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "build": "pnpm -r build",
+    "dev:en": "pnpm --filter news-en dev",
+    "dev:ar": "pnpm --filter news-ar dev",
+    "start:en": "pnpm --filter news-en start",
+    "start:ar": "pnpm --filter news-ar start",
+    "db:migrate:en": "cd apps/news-en && npx prisma migrate dev --config=./prisma.config.ts",
+    "db:migrate:ar": "cd apps/news-ar && npx prisma migrate dev --config=./prisma.config.ts",
+    "db:generate": "cd packages/prisma && npx prisma generate --config=./prisma.config.ts",
+    "db:studio:en": "cd apps/news-en && npx prisma studio --config=./prisma.config.ts",
+    "db:studio:ar": "cd apps/news-ar && npx prisma studio --config=./prisma.config.ts"
   },
   "dependencies": {
-    "next": "16.1.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "next": "^16.0.10",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "@prisma/client": "^6.18.0"
   },
   "devDependencies": {
+    "prisma": "^6.18.0",
+    "typescript": "^5.3.0",
     "@types/node": "^20",
     "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.1.0",
-    "typescript": "^5"
+    "@types/react-dom": "^19"
   }
 }
