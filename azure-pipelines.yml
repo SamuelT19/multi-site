@@ -1,0 +1,172 @@
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - apps/*
+      - packages/*
+
+variables:
+  - name: vmImageName
+    value: 'ubuntu-latest'
+
+stages:
+  - stage: DetectChanges
+    displayName: 'Detect Changes'
+    jobs:
+      - job: DetectChanges
+        displayName: 'Detect what changed'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - checkout: self
+            fetchDepth: 2
+          
+          - bash: |
+              echo "Detecting changes..."
+              
+              # Check if English app changed
+              if git diff HEAD~1 --name-only | grep -E "^apps/news-en/|^packages/" > /dev/null; then
+                echo "##vso[task.setvariable variable=deployEnglish;isOutput=true]true"
+                echo "English app needs deployment"
+              else
+                echo "##vso[task.setvariable variable=deployEnglish;isOutput=true]false"
+                echo "English app unchanged"
+              fi
+              
+              # Check if Arabic app changed
+              if git diff HEAD~1 --name-only | grep -E "^apps/news-ar/|^packages/" > /dev/null; then
+                echo "##vso[task.setvariable variable=deployArabic;isOutput=true]true"
+                echo "Arabic app needs deployment"
+              else
+                echo "##vso[task.setvariable variable=deployArabic;isOutput=true]false"
+                echo "Arabic app unchanged"
+              fi
+            name: changes
+            displayName: 'Detect changed apps'
+
+  - stage: BuildAndDeployEnglish
+    displayName: 'Build & Deploy English'
+    dependsOn: DetectChanges
+    condition: eq(dependencies.DetectChanges.outputs['DetectChanges.changes.deployEnglish'], 'true')
+    jobs:
+      - job: BuildEnglish
+        displayName: 'Build English App'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+            displayName: 'Install Node.js'
+          
+          - script: |
+              corepack enable
+              pnpm install --frozen-lockfile
+            displayName: 'Install dependencies'
+          
+          - script: |
+              pnpm db:generate
+            displayName: 'Generate Prisma client'
+          
+          - script: |
+              pnpm --filter news-en build
+            displayName: 'Build English app'
+          
+          - task: Docker@2
+            displayName: 'Build English Docker image'
+            inputs:
+              command: 'build'
+              dockerfile: 'apps/news-en/Dockerfile'
+              tags: |
+                $(Build.Repository.Name)-en:$(Build.BuildId)
+                $(Build.Repository.Name)-en:latest
+          
+          - task: Docker@2
+            displayName: 'Push English image to registry'
+            inputs:
+              command: 'push'
+              containerRegistry: 'your-container-registry'
+              repository: '$(Build.Repository.Name)-en'
+              tags: |
+                $(Build.BuildId)
+                latest
+
+      - deployment: DeployEnglish
+        displayName: 'Deploy English App'
+        dependsOn: BuildEnglish
+        environment: 'production-english'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureWebAppContainer@1
+                  displayName: 'Deploy English to Azure Web App'
+                  inputs:
+                    azureSubscription: 'your-azure-subscription'
+                    appName: 'news-english-app'
+                    containers: 'your-registry.azurecr.io/$(Build.Repository.Name)-en:$(Build.BuildId)'
+
+  - stage: BuildAndDeployArabic
+    displayName: 'Build & Deploy Arabic'
+    dependsOn: DetectChanges
+    condition: eq(dependencies.DetectChanges.outputs['DetectChanges.changes.deployArabic'], 'true')
+    jobs:
+      - job: BuildArabic
+        displayName: 'Build Arabic App'
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+            displayName: 'Install Node.js'
+          
+          - script: |
+              corepack enable
+              pnpm install --frozen-lockfile
+            displayName: 'Install dependencies'
+          
+          - script: |
+              pnpm db:generate
+            displayName: 'Generate Prisma client'
+          
+          - script: |
+              pnpm --filter news-ar build
+            displayName: 'Build Arabic app'
+          
+          - task: Docker@2
+            displayName: 'Build Arabic Docker image'
+            inputs:
+              command: 'build'
+              dockerfile: 'apps/news-ar/Dockerfile'
+              tags: |
+                $(Build.Repository.Name)-ar:$(Build.BuildId)
+                $(Build.Repository.Name)-ar:latest
+          
+          - task: Docker@2
+            displayName: 'Push Arabic image to registry'
+            inputs:
+              command: 'push'
+              containerRegistry: 'your-container-registry'
+              repository: '$(Build.Repository.Name)-ar'
+              tags: |
+                $(Build.BuildId)
+                latest
+
+      - deployment: DeployArabic
+        displayName: 'Deploy Arabic App'
+        dependsOn: BuildArabic
+        environment: 'production-arabic'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureWebAppContainer@1
+                  displayName: 'Deploy Arabic to Azure Web App'
+                  inputs:
+                    azureSubscription: 'your-azure-subscription'
+                    appName: 'news-arabic-app'
+                    containers: 'your-registry.azurecr.io/$(Build.Repository.Name)-ar:$(Build.BuildId)'

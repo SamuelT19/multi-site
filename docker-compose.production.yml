@@ -1,0 +1,54 @@
+services:
+  # Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/ssl/certs
+    depends_on:
+      - news-en
+      - news-ar
+
+  # English Site (no external ports)
+  news-en:
+    build:
+      context: .
+      dockerfile: apps/news-en/Dockerfile
+    env_file:
+      - apps/news-en/.env
+    # No ports exposed externally
+    networks:
+      - app-network
+
+  # Arabic Site (no external ports)
+  news-ar:
+    build:
+      context: .
+      dockerfile: apps/news-ar/Dockerfile
+    env_file:
+      - apps/news-ar/.env
+    # No ports exposed externally
+    networks:
+      - app-network
+
+  # Database
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: news
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
